@@ -1,0 +1,9 @@
+{
+  "@@locale": "en",
+  "today": "Today",
+  "tasks": "Tasks",
+  "focus": "Focus",
+  "insights": "Insights",
+  "settings": "Settings",
+  "emptyPlan": "Nothing scheduled right now. Rest or add a small task."
+}
