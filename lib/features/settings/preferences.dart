@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
@@ -8,6 +9,9 @@ import 'package:go_router/go_router.dart';
 import '../../app/components.dart';
 import '../../app/providers.dart';
 import '../../core/database/database.dart';
+import '../reminders/local_notifications.dart';
+import '../reminders/reminders.dart';
+import '../reminders/reminder_field.dart';
 
 const goalsList = [
   'Household routines',
@@ -32,6 +36,7 @@ class _SetupState extends ConsumerState<SetupScreen> {
   late String mode;
   bool saving = false;
   String firstTask = '';
+  int? reminderMinute;
   @override
   void initState() {
     super.initState();
@@ -62,6 +67,7 @@ class _SetupState extends ConsumerState<SetupScreen> {
               baselineMode: Value(mode),
             ),
             skip || widget.edit ? '' : firstTask,
+            reminderMinute: reminderMinute,
           );
       if (mounted && widget.edit) context.pop();
     });
@@ -169,7 +175,10 @@ class _SetupState extends ConsumerState<SetupScreen> {
                 labelText: 'First task (optional)',
               ),
             ),
-            const Text('Tasks work offline and need no permissions.'),
+            ReminderField(
+              minute: reminderMinute,
+              onChanged: (v) => setState(() => reminderMinute = v),
+            ),
           ],
           const SizedBox(height: 28),
           FilledButton(
@@ -234,6 +243,85 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: Text('Goals, workdays, quiet hours · ${p.baselineMode}'),
             onTap: () => context.push('/settings/planning'),
           ),
+          if (LocalReminders.supported) ...[
+            const SectionTitle('Notifications'),
+            ref
+                .watch(reminderStatusProvider)
+                .when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (_, _) => ListTile(
+                    title: const Text('Could not sync reminders'),
+                    trailing: TextButton(
+                      onPressed: () => ref.invalidate(reminderStatusProvider),
+                      child: const Text('Retry'),
+                    ),
+                  ),
+                  data: (status) => Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.notifications_outlined),
+                        title: Text(
+                          status.enabled
+                              ? 'Task notifications are on'
+                              : 'Enable task notifications',
+                        ),
+                        subtitle: Text(
+                          status.enabled
+                              ? '${status.scheduled} upcoming reminders queued. Open Reclaim periodically to refresh repeating reminders. Alerts are silent during quiet hours.'
+                              : 'Allow Reclaim to show your saved reminders.',
+                        ),
+                        onTap: () => perform(context, () async {
+                          final service = ref.read(localRemindersProvider);
+                          if (status.enabled || !await service.request()) {
+                            await service.openSettings();
+                          }
+                          if (context.mounted) {
+                            ref.invalidate(reminderStatusProvider);
+                          }
+                        }),
+                      ),
+                      if (Platform.isAndroid && status.enabled && !status.exact)
+                        ListTile(
+                          title: const Text('Allow precise reminders'),
+                          subtitle: const Text(
+                            'Android may delay alerts while exact alarms are off.',
+                          ),
+                          onTap: () => perform(context, () async {
+                            await ref
+                                .read(localRemindersProvider)
+                                .android!
+                                .requestExactAlarmsPermission();
+                            if (context.mounted) {
+                              ref.invalidate(reminderStatusProvider);
+                            }
+                          }),
+                        ),
+                      if (status.enabled)
+                        ListTile(
+                          title: const Text('Send a test notification'),
+                          onTap: () => perform(context, () async {
+                            final now = TimeOfDay.now();
+                            await ref
+                                .read(localRemindersProvider)
+                                .plugin
+                                .show(
+                                  id: 0,
+                                  title: 'Reclaim reminders',
+                                  body: 'Your test notification is ready.',
+                                  notificationDetails: reminderDetails(
+                                    isQuietMinute(
+                                      now.hour * 60 + now.minute,
+                                      p.quietStart,
+                                      p.quietEnd,
+                                    ),
+                                  ),
+                                );
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+          ],
           const SectionTitle('Privacy'),
           const Text(
             'Tasks are stored locally. Reclaim works without an account.',

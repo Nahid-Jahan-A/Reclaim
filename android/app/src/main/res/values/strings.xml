@@ -1,1 +1,7 @@
-<resources><string name="widget_name">Reclaim Today</string></resources>
+<resources>
+    <string name="widget_name">Reclaim Today</string>
+    <string name="widget_brand">RECLAIM</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_refresh">Open Reclaim to refresh</string>
+    <string name="widget_add_task">Add a task</string>
+</resources>

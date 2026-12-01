@@ -2222,6 +2222,274 @@ class OccurrencesCompanion extends UpdateCompanion<Occurrence> {
   }
 }
 
+class NotificationJobs extends Table
+    with TableInfo<NotificationJobs, NotificationJob> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  NotificationJobs(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _platformIdMeta = const VerificationMeta(
+    'platformId',
+  );
+  late final GeneratedColumn<int> platformId = GeneratedColumn<int>(
+    'platform_id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'PRIMARY KEY AUTOINCREMENT',
+  );
+  static const VerificationMeta _occurrenceIdMeta = const VerificationMeta(
+    'occurrenceId',
+  );
+  late final GeneratedColumn<String> occurrenceId = GeneratedColumn<String>(
+    'occurrence_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL UNIQUE REFERENCES occurrences(id)ON DELETE CASCADE',
+  );
+  static const VerificationMeta _snoozeAtMeta = const VerificationMeta(
+    'snoozeAt',
+  );
+  late final GeneratedColumn<int> snoozeAt = GeneratedColumn<int>(
+    'snooze_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: '',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [platformId, occurrenceId, snoozeAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notification_jobs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotificationJob> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('platform_id')) {
+      context.handle(
+        _platformIdMeta,
+        platformId.isAcceptableOrUnknown(data['platform_id']!, _platformIdMeta),
+      );
+    }
+    if (data.containsKey('occurrence_id')) {
+      context.handle(
+        _occurrenceIdMeta,
+        occurrenceId.isAcceptableOrUnknown(
+          data['occurrence_id']!,
+          _occurrenceIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurrenceIdMeta);
+    }
+    if (data.containsKey('snooze_at')) {
+      context.handle(
+        _snoozeAtMeta,
+        snoozeAt.isAcceptableOrUnknown(data['snooze_at']!, _snoozeAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {platformId};
+  @override
+  NotificationJob map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotificationJob(
+      platformId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}platform_id'],
+      )!,
+      occurrenceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_id'],
+      )!,
+      snoozeAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}snooze_at'],
+      ),
+    );
+  }
+
+  @override
+  NotificationJobs createAlias(String alias) {
+    return NotificationJobs(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class NotificationJob extends DataClass implements Insertable<NotificationJob> {
+  final int platformId;
+  final String occurrenceId;
+  final int? snoozeAt;
+  const NotificationJob({
+    required this.platformId,
+    required this.occurrenceId,
+    this.snoozeAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['platform_id'] = Variable<int>(platformId);
+    map['occurrence_id'] = Variable<String>(occurrenceId);
+    if (!nullToAbsent || snoozeAt != null) {
+      map['snooze_at'] = Variable<int>(snoozeAt);
+    }
+    return map;
+  }
+
+  NotificationJobsCompanion toCompanion(bool nullToAbsent) {
+    return NotificationJobsCompanion(
+      platformId: Value(platformId),
+      occurrenceId: Value(occurrenceId),
+      snoozeAt: snoozeAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(snoozeAt),
+    );
+  }
+
+  factory NotificationJob.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotificationJob(
+      platformId: serializer.fromJson<int>(json['platform_id']),
+      occurrenceId: serializer.fromJson<String>(json['occurrence_id']),
+      snoozeAt: serializer.fromJson<int?>(json['snooze_at']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'platform_id': serializer.toJson<int>(platformId),
+      'occurrence_id': serializer.toJson<String>(occurrenceId),
+      'snooze_at': serializer.toJson<int?>(snoozeAt),
+    };
+  }
+
+  NotificationJob copyWith({
+    int? platformId,
+    String? occurrenceId,
+    Value<int?> snoozeAt = const Value.absent(),
+  }) => NotificationJob(
+    platformId: platformId ?? this.platformId,
+    occurrenceId: occurrenceId ?? this.occurrenceId,
+    snoozeAt: snoozeAt.present ? snoozeAt.value : this.snoozeAt,
+  );
+  NotificationJob copyWithCompanion(NotificationJobsCompanion data) {
+    return NotificationJob(
+      platformId: data.platformId.present
+          ? data.platformId.value
+          : this.platformId,
+      occurrenceId: data.occurrenceId.present
+          ? data.occurrenceId.value
+          : this.occurrenceId,
+      snoozeAt: data.snoozeAt.present ? data.snoozeAt.value : this.snoozeAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotificationJob(')
+          ..write('platformId: $platformId, ')
+          ..write('occurrenceId: $occurrenceId, ')
+          ..write('snoozeAt: $snoozeAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(platformId, occurrenceId, snoozeAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotificationJob &&
+          other.platformId == this.platformId &&
+          other.occurrenceId == this.occurrenceId &&
+          other.snoozeAt == this.snoozeAt);
+}
+
+class NotificationJobsCompanion extends UpdateCompanion<NotificationJob> {
+  final Value<int> platformId;
+  final Value<String> occurrenceId;
+  final Value<int?> snoozeAt;
+  const NotificationJobsCompanion({
+    this.platformId = const Value.absent(),
+    this.occurrenceId = const Value.absent(),
+    this.snoozeAt = const Value.absent(),
+  });
+  NotificationJobsCompanion.insert({
+    this.platformId = const Value.absent(),
+    required String occurrenceId,
+    this.snoozeAt = const Value.absent(),
+  }) : occurrenceId = Value(occurrenceId);
+  static Insertable<NotificationJob> custom({
+    Expression<int>? platformId,
+    Expression<String>? occurrenceId,
+    Expression<int>? snoozeAt,
+  }) {
+    return RawValuesInsertable({
+      if (platformId != null) 'platform_id': platformId,
+      if (occurrenceId != null) 'occurrence_id': occurrenceId,
+      if (snoozeAt != null) 'snooze_at': snoozeAt,
+    });
+  }
+
+  NotificationJobsCompanion copyWith({
+    Value<int>? platformId,
+    Value<String>? occurrenceId,
+    Value<int?>? snoozeAt,
+  }) {
+    return NotificationJobsCompanion(
+      platformId: platformId ?? this.platformId,
+      occurrenceId: occurrenceId ?? this.occurrenceId,
+      snoozeAt: snoozeAt ?? this.snoozeAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (platformId.present) {
+      map['platform_id'] = Variable<int>(platformId.value);
+    }
+    if (occurrenceId.present) {
+      map['occurrence_id'] = Variable<String>(occurrenceId.value);
+    }
+    if (snoozeAt.present) {
+      map['snooze_at'] = Variable<int>(snoozeAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotificationJobsCompanion(')
+          ..write('platformId: $platformId, ')
+          ..write('occurrenceId: $occurrenceId, ')
+          ..write('snoozeAt: $snoozeAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class TaskEvents extends Table with TableInfo<TaskEvents, TaskEvent> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -2821,6 +3089,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'occurrences_calendar',
     'CREATE INDEX occurrences_calendar ON occurrences (local_date, status, due_at)',
   );
+  late final NotificationJobs notificationJobs = NotificationJobs(this);
   late final TaskEvents taskEvents = TaskEvents(this);
   late final Index eventsOccurrence = Index(
     'events_occurrence',
@@ -2837,12 +3106,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tasks,
     occurrences,
     occurrencesCalendar,
+    notificationJobs,
     taskEvents,
     eventsOccurrence,
     effectJobs,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'occurrences',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('notification_jobs', kind: UpdateKind.delete)],
+    ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'occurrences',
@@ -3863,6 +4140,26 @@ final class $OccurrencesReferences
     );
   }
 
+  static MultiTypedResultKey<NotificationJobs, List<NotificationJob>>
+  _notificationJobsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.notificationJobs,
+    aliasName: 'occurrences__id__notification_jobs__occurrence_id',
+  );
+
+  $NotificationJobsProcessedTableManager get notificationJobsRefs {
+    final manager = $NotificationJobsTableManager(
+      $_db,
+      $_db.notificationJobs,
+    ).filter((f) => f.occurrenceId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _notificationJobsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<TaskEvents, List<TaskEvent>> _taskEventsRefsTable(
     _$AppDatabase db,
   ) => MultiTypedResultKey.fromTable(
@@ -3992,6 +4289,31 @@ class $OccurrencesFilterComposer extends Composer<_$AppDatabase, Occurrences> {
           ),
     );
     return composer;
+  }
+
+  Expression<bool> notificationJobsRefs(
+    Expression<bool> Function($NotificationJobsFilterComposer f) f,
+  ) {
+    final $NotificationJobsFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notificationJobs,
+      getReferencedColumn: (t) => t.occurrenceId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $NotificationJobsFilterComposer(
+            $db: $db,
+            $table: $db.notificationJobs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 
   Expression<bool> taskEventsRefs(
@@ -4227,6 +4549,31 @@ class $OccurrencesAnnotationComposer
     return composer;
   }
 
+  Expression<T> notificationJobsRefs<T extends Object>(
+    Expression<T> Function($NotificationJobsAnnotationComposer a) f,
+  ) {
+    final $NotificationJobsAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notificationJobs,
+      getReferencedColumn: (t) => t.occurrenceId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $NotificationJobsAnnotationComposer(
+            $db: $db,
+            $table: $db.notificationJobs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> taskEventsRefs<T extends Object>(
     Expression<T> Function($TaskEventsAnnotationComposer a) f,
   ) {
@@ -4266,7 +4613,11 @@ class $OccurrencesTableManager
           $OccurrencesUpdateCompanionBuilder,
           (Occurrence, $OccurrencesReferences),
           Occurrence,
-          PrefetchHooks Function({bool taskId, bool taskEventsRefs})
+          PrefetchHooks Function({
+            bool taskId,
+            bool notificationJobsRefs,
+            bool taskEventsRefs,
+          })
         > {
   $OccurrencesTableManager(_$AppDatabase db, Occurrences table)
     : super(
@@ -4367,63 +4718,94 @@ class $OccurrencesTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({taskId = false, taskEventsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (taskEventsRefs) db.taskEvents],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (taskId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.taskId,
-                        referencedTable: $OccurrencesReferences._taskIdTable(
-                          db,
-                        ),
-                        referencedColumn: $OccurrencesReferences
-                            ._taskIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                taskId = false,
+                notificationJobsRefs = false,
+                taskEventsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (notificationJobsRefs) db.notificationJobs,
+                    if (taskEventsRefs) db.taskEvents,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (taskId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.taskId,
+                            referencedTable: $OccurrencesReferences
+                                ._taskIdTable(db),
+                            referencedColumn: $OccurrencesReferences
+                                ._taskIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (notificationJobsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Occurrence,
+                          Occurrences,
+                          NotificationJob,
+                          NotificationJobs
+                        >(
+                          currentTable: table,
+                          referencedTable: $OccurrencesReferences
+                              ._notificationJobsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $OccurrencesReferences(
+                                db,
+                                table,
+                                p0,
+                              ).notificationJobsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'occurrence_id',
+                          typedResults: items,
+                        ),
+                      if (taskEventsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Occurrence,
+                          Occurrences,
+                          TaskEvent,
+                          TaskEvents
+                        >(
+                          currentTable: table,
+                          referencedTable: $OccurrencesReferences
+                              ._taskEventsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $OccurrencesReferences(
+                                db,
+                                table,
+                                p0,
+                              ).taskEventsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'occurrence_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (taskEventsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      Occurrence,
-                      Occurrences,
-                      TaskEvent,
-                      TaskEvents
-                    >(
-                      currentTable: table,
-                      referencedTable: $OccurrencesReferences
-                          ._taskEventsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $OccurrencesReferences(db, table, p0).taskEventsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'occurrence_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -4440,7 +4822,284 @@ typedef $OccurrencesProcessedTableManager =
       $OccurrencesUpdateCompanionBuilder,
       (Occurrence, $OccurrencesReferences),
       Occurrence,
-      PrefetchHooks Function({bool taskId, bool taskEventsRefs})
+      PrefetchHooks Function({
+        bool taskId,
+        bool notificationJobsRefs,
+        bool taskEventsRefs,
+      })
+    >;
+typedef $NotificationJobsCreateCompanionBuilder =
+    NotificationJobsCompanion Function({
+      Value<int> platformId,
+      required String occurrenceId,
+      Value<int?> snoozeAt,
+    });
+typedef $NotificationJobsUpdateCompanionBuilder =
+    NotificationJobsCompanion Function({
+      Value<int> platformId,
+      Value<String> occurrenceId,
+      Value<int?> snoozeAt,
+    });
+
+final class $NotificationJobsReferences
+    extends BaseReferences<_$AppDatabase, NotificationJobs, NotificationJob> {
+  $NotificationJobsReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static Occurrences _occurrenceIdTable(_$AppDatabase db) => db.occurrences
+      .createAlias('notification_jobs__occurrence_id__occurrences__id');
+
+  $OccurrencesProcessedTableManager get occurrenceId {
+    final $_column = $_itemColumn<String>('occurrence_id')!;
+
+    final manager = $OccurrencesTableManager(
+      $_db,
+      $_db.occurrences,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_occurrenceIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $NotificationJobsFilterComposer
+    extends Composer<_$AppDatabase, NotificationJobs> {
+  $NotificationJobsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get platformId => $composableBuilder(
+    column: $table.platformId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get snoozeAt => $composableBuilder(
+    column: $table.snoozeAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $OccurrencesFilterComposer get occurrenceId {
+    final $OccurrencesFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.occurrenceId,
+      referencedTable: $db.occurrences,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $OccurrencesFilterComposer(
+            $db: $db,
+            $table: $db.occurrences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $NotificationJobsOrderingComposer
+    extends Composer<_$AppDatabase, NotificationJobs> {
+  $NotificationJobsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get platformId => $composableBuilder(
+    column: $table.platformId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get snoozeAt => $composableBuilder(
+    column: $table.snoozeAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $OccurrencesOrderingComposer get occurrenceId {
+    final $OccurrencesOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.occurrenceId,
+      referencedTable: $db.occurrences,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $OccurrencesOrderingComposer(
+            $db: $db,
+            $table: $db.occurrences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $NotificationJobsAnnotationComposer
+    extends Composer<_$AppDatabase, NotificationJobs> {
+  $NotificationJobsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get platformId => $composableBuilder(
+    column: $table.platformId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get snoozeAt =>
+      $composableBuilder(column: $table.snoozeAt, builder: (column) => column);
+
+  $OccurrencesAnnotationComposer get occurrenceId {
+    final $OccurrencesAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.occurrenceId,
+      referencedTable: $db.occurrences,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $OccurrencesAnnotationComposer(
+            $db: $db,
+            $table: $db.occurrences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $NotificationJobsTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          NotificationJobs,
+          NotificationJob,
+          $NotificationJobsFilterComposer,
+          $NotificationJobsOrderingComposer,
+          $NotificationJobsAnnotationComposer,
+          $NotificationJobsCreateCompanionBuilder,
+          $NotificationJobsUpdateCompanionBuilder,
+          (NotificationJob, $NotificationJobsReferences),
+          NotificationJob,
+          PrefetchHooks Function({bool occurrenceId})
+        > {
+  $NotificationJobsTableManager(_$AppDatabase db, NotificationJobs table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $NotificationJobsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $NotificationJobsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $NotificationJobsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> platformId = const Value.absent(),
+                Value<String> occurrenceId = const Value.absent(),
+                Value<int?> snoozeAt = const Value.absent(),
+              }) => NotificationJobsCompanion(
+                platformId: platformId,
+                occurrenceId: occurrenceId,
+                snoozeAt: snoozeAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> platformId = const Value.absent(),
+                required String occurrenceId,
+                Value<int?> snoozeAt = const Value.absent(),
+              }) => NotificationJobsCompanion.insert(
+                platformId: platformId,
+                occurrenceId: occurrenceId,
+                snoozeAt: snoozeAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<NotificationJobs, NotificationJob>(table),
+                  $NotificationJobsReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({occurrenceId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (occurrenceId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.occurrenceId,
+                        referencedTable: $NotificationJobsReferences
+                            ._occurrenceIdTable(db),
+                        referencedColumn: $NotificationJobsReferences
+                            ._occurrenceIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $NotificationJobsProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      NotificationJobs,
+      NotificationJob,
+      $NotificationJobsFilterComposer,
+      $NotificationJobsOrderingComposer,
+      $NotificationJobsAnnotationComposer,
+      $NotificationJobsCreateCompanionBuilder,
+      $NotificationJobsUpdateCompanionBuilder,
+      (NotificationJob, $NotificationJobsReferences),
+      NotificationJob,
+      PrefetchHooks Function({bool occurrenceId})
     >;
 typedef $TaskEventsCreateCompanionBuilder = TaskEventsCompanion Function({
   required String id,
@@ -4908,6 +5567,8 @@ class $AppDatabaseManager {
   $TasksTableManager get tasks => $TasksTableManager(_db, _db.tasks);
   $OccurrencesTableManager get occurrences =>
       $OccurrencesTableManager(_db, _db.occurrences);
+  $NotificationJobsTableManager get notificationJobs =>
+      $NotificationJobsTableManager(_db, _db.notificationJobs);
   $TaskEventsTableManager get taskEvents =>
       $TaskEventsTableManager(_db, _db.taskEvents);
   $EffectJobsTableManager get effectJobs =>

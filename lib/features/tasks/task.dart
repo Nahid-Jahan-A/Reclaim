@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:timezone/timezone.dart' as tz;
+
 import '../../core/calendar.dart';
 import '../../core/failure.dart';
 
@@ -22,6 +24,8 @@ final class TaskDraft {
     this.tiny = 2,
     this.date,
     this.minute,
+    this.reminderMinute,
+    this.fixedZoneId,
     this.repeat = Repeat.none,
     this.interval = 1,
     this.weekdays = const {},
@@ -34,6 +38,10 @@ final class TaskDraft {
   final int estimate, tiny, interval;
   final LocalDate? date, end;
   final int? minute;
+  final int? reminderMinute;
+  final String? fixedZoneId;
+  tz.Location scheduleZone(tz.Location deviceZone) =>
+      fixedZoneId == null ? deviceZone : tz.getLocation(fixedZoneId!);
   final Repeat repeat;
   final Set<int> weekdays;
   final List<String> steps;
@@ -64,6 +72,15 @@ final class TaskDraft {
     }
     if (repeat != Repeat.none && date == null) {
       reject('Repeating tasks need a start date.');
+    }
+    if (reminderMinute != null &&
+        (date == null || reminderMinute! < 0 || reminderMinute! >= 1440)) {
+      reject('Choose a date and a valid reminder time.');
+    }
+    if (fixedZoneId != null &&
+        (minute == null ||
+            !tz.timeZoneDatabase.locations.containsKey(fixedZoneId))) {
+      reject('Choose a valid time and timezone.');
     }
     if (interval < 1 || interval > 999) {
       reject('Choose a repeat interval from 1 to 999.');
@@ -122,6 +139,8 @@ final class TaskDraft {
     'tiny': tiny,
     'date': date?.toString(),
     'minute': minute,
+    if (reminderMinute != null) 'reminderMinute': reminderMinute,
+    if (fixedZoneId != null) 'fixedZoneId': fixedZoneId,
     'repeat': repeat.name,
     'interval': interval,
     'weekdays': weekdays.toList()..sort(),
@@ -143,6 +162,8 @@ final class TaskDraft {
       tiny: j['tiny'],
       date: day('date'),
       minute: j['minute'],
+      reminderMinute: j['reminderMinute'] as int?,
+      fixedZoneId: j['fixedZoneId'] as String?,
       repeat: Repeat.values.byName(j['repeat']),
       interval: j['interval'],
       weekdays: (j['weekdays'] as List).cast<int>().toSet(),

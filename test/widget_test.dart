@@ -7,6 +7,7 @@ import 'package:reclaim/app/providers.dart';
 import 'package:reclaim/core/calendar.dart';
 import 'package:reclaim/core/database/database.dart';
 import 'package:reclaim/features/tasks/repository.dart';
+import 'package:reclaim/features/reminders/reminders.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 void main() {
@@ -33,9 +34,16 @@ void main() {
     await tester.tap(find.byTooltip('Add task'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Wash dishes');
+    await tester.tap(find.text('Reminder time'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(TimePickerDialog)))
+        .pop(const TimeOfDay(hour: 16, minute: 15));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save task'));
     await tester.pumpAndSettle();
     expect(find.text('Wash dishes'), findsNWidgets(2));
+    final reminder = (await repo.reminders()).single;
+    expect(reminder.at, DateTime.utc(2024, 2, 1, 16, 15));
     await tester.drag(find.byType(ListView).first, const Offset(0, -350));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Mark done'));

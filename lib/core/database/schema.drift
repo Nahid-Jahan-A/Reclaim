@@ -47,6 +47,12 @@ CREATE TABLE occurrences (
 );
 CREATE INDEX occurrences_calendar ON occurrences(local_date,status,due_at);
 
+CREATE TABLE notification_jobs (
+  platform_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  occurrence_id TEXT NOT NULL UNIQUE REFERENCES occurrences(id) ON DELETE CASCADE,
+  snooze_at INTEGER
+);
+
 CREATE TABLE task_events (
   id TEXT PRIMARY KEY NOT NULL,
   occurrence_id TEXT NOT NULL REFERENCES occurrences(id) ON DELETE CASCADE,

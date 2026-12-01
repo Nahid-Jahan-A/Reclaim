@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../app/components.dart';
 import '../../app/providers.dart';
 import '../../core/calendar.dart';
 import '../../core/database/database.dart';
+import '../reminders/reminder_field.dart';
 import 'plan.dart';
 import 'task.dart';
 
@@ -15,11 +17,13 @@ class TaskEditor extends ConsumerStatefulWidget {
     this.future = false,
     this.duplicate = false,
     this.initialTitle = '',
+    this.initialReminder,
     super.key,
   });
   final Occurrence? row;
   final bool future, duplicate;
   final String initialTitle;
+  final int? initialReminder;
   @override
   ConsumerState<TaskEditor> createState() => _TaskEditorState();
 }
@@ -32,6 +36,8 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
   late Repeat repeat;
   LocalDate? date, end;
   int? minute;
+  int? reminderMinute;
+  String? fixedZoneId;
   late Set<int> weekdays;
   late List<String> steps;
   late Future<List<String>> categories;
@@ -49,7 +55,11 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
     categories = repo.categoryNames();
     initial =
         widget.row?.draft ??
-        TaskDraft(title: widget.initialTitle, date: repo.clock.today);
+        TaskDraft(
+          title: widget.initialTitle,
+          date: repo.clock.today,
+          reminderMinute: widget.initialReminder,
+        );
     title = initial.title;
     description = initial.description;
     category = initial.category;
@@ -66,6 +76,8 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
         ? null
         : LocalDate.parse(row.localDate!);
     minute = initial.minute;
+    reminderMinute = initial.reminderMinute;
+    fixedZoneId = initial.fixedZoneId;
     repeat = initial.repeat;
     end = initial.end;
     weekdays = {...initial.weekdays};
@@ -116,6 +128,8 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
             ? initial.date
             : date,
         minute: minute,
+        reminderMinute: reminderMinute,
+        fixedZoneId: minute == null ? null : fixedZoneId,
         repeat: repeat,
         interval: int.tryParse(interval) ?? 0,
         weekdays: weekdays,
@@ -239,7 +253,9 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
                   icon: const Icon(Icons.close),
                   onPressed: () => setState(() {
                     date = null;
+                    reminderMinute = null;
                     minute = null;
+                    fixedZoneId = null;
                     repeat = Repeat.none;
                     end = null;
                   }),
@@ -274,8 +290,32 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
                 : IconButton(
                     tooltip: 'Clear time',
                     icon: const Icon(Icons.close),
-                    onPressed: () => setState(() => minute = null),
+                    onPressed: () => setState(() {
+                      minute = null;
+                      fixedZoneId = null;
+                    }),
                   ),
+          ),
+        if (date != null)
+          ReminderField(
+            minute: reminderMinute,
+            suggestedMinute: minute,
+            onChanged: (v) => setState(() => reminderMinute = v),
+          ),
+        if (minute != null)
+          ListTile(
+            leading: const Icon(Icons.public),
+            title: const Text('Timezone'),
+            subtitle: Text(fixedZoneId ?? 'Follow device timezone'),
+            onTap: () async {
+              final zone = await showSearch<String>(
+                context: context,
+                delegate: _ZoneSearch(),
+              );
+              if (mounted && zone != null) {
+                setState(() => fixedZoneId = zone.isEmpty ? null : zone);
+              }
+            },
           ),
         if (!single && date != null) ...[
           DropdownButtonFormField(
@@ -397,4 +437,46 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
     ),
   );
   int revision = 0;
+}
+
+class _ZoneSearch extends SearchDelegate<String> {
+  _ZoneSearch() : super(searchFieldLabel: 'Search city or timezone');
+  final zones = tz.timeZoneDatabase.locations.keys.toList()..sort();
+  @override
+  List<Widget> buildActions(BuildContext context) => [
+    if (query.isNotEmpty)
+      IconButton(
+        tooltip: 'Clear',
+        onPressed: () => query = '',
+        icon: const Icon(Icons.clear),
+      ),
+  ];
+  @override
+  Widget buildLeading(BuildContext context) =>
+      BackButton(onPressed: () => Navigator.pop(context));
+  @override
+  Widget buildResults(BuildContext context) => buildSuggestions(context);
+  @override
+  Widget buildSuggestions(BuildContext context) {
+    final search = query.trim().toLowerCase().replaceAll(' ', '_');
+    final matches = zones
+        .where((id) => id.toLowerCase().contains(search))
+        .toList();
+    return ListView.builder(
+      itemCount: matches.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return ListTile(
+            title: const Text('Follow device timezone'),
+            onTap: () => close(context, ''),
+          );
+        }
+        final id = matches[index - 1];
+        return ListTile(
+          title: Text(id.replaceAll('_', ' ')),
+          onTap: () => close(context, id),
+        );
+      },
+    );
+  }
 }

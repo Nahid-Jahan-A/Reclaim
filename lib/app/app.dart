@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/settings/preferences.dart';
+import '../features/reminders/local_notifications.dart';
 import '../features/tasks/board.dart';
 import '../features/tasks/detail.dart';
 import '../features/tasks/editor.dart';
@@ -46,6 +48,7 @@ class _EditorRoute extends ConsumerWidget {
     if (create && q['copy'] == null) {
       return TaskEditor(
         initialTitle: state.extra is String ? state.extra! as String : '',
+        initialReminder: int.tryParse(q['reminder'] ?? '')?.clamp(0, 1439),
       );
     }
     return ref
@@ -162,11 +165,23 @@ class _ReclaimState extends ConsumerState<ReclaimApp>
   late Timer ticker;
   String? lastDay;
   bool refreshing = false;
+  bool widgetRouterReady = false;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isAndroid) {
+      todayWidgetChannel.setMethodCallHandler((call) async {
+        if (call.method == 'widgetTapped') await openWidgetRoute();
+      });
+    }
     ticker = Timer.periodic(const Duration(minutes: 1), (_) => refresh(false));
+  }
+
+  Future<void> openWidgetRoute() async {
+    if (!widgetRouterReady) return;
+    final route = await todayWidgetChannel.invokeMethod<String>('takeRoute');
+    if (mounted && route != null) ref.read(routerProvider).go(route);
   }
 
   @override
@@ -183,6 +198,12 @@ class _ReclaimState extends ConsumerState<ReclaimApp>
       final day = repo.clock.today.toString();
       if (resumed || lastDay != day) {
         await repo.reconcile();
+        if (mounted && LocalReminders.supported) {
+          ref.invalidate(reminderStatusProvider);
+        }
+        if (mounted && Platform.isAndroid) {
+          ref.invalidate(publishWidgetProvider);
+        }
         lastDay = day;
       }
       if (mounted) ref.read(clockTickProvider.notifier).refresh();
@@ -195,6 +216,7 @@ class _ReclaimState extends ConsumerState<ReclaimApp>
 
   @override
   void dispose() {
+    if (Platform.isAndroid) todayWidgetChannel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     ticker.cancel();
     super.dispose();
@@ -218,6 +240,26 @@ class _ReclaimState extends ConsumerState<ReclaimApp>
               : const Center(child: CircularProgressIndicator()),
         ),
       );
+    }
+    if (LocalReminders.supported) {
+      ref.watch(reminderStatusProvider);
+      final id = ref.watch(reminderLinkProvider);
+      if (id != null && prefs!.requireValue.onboardingDone) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || ref.read(reminderLinkProvider) != id) return;
+          ref.read(reminderLinkProvider.notifier).set(null);
+          ref.read(routerProvider).go('/occurrences/$id');
+        });
+      }
+    }
+    if (Platform.isAndroid) {
+      ref.watch(publishWidgetProvider);
+      if (prefs!.requireValue.onboardingDone && !widgetRouterReady) {
+        widgetRouterReady = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) openWidgetRoute();
+        });
+      }
     }
     return MaterialApp.router(
       title: 'Reclaim',

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/calendar.dart';
 import '../../core/database/database.dart';
@@ -40,14 +41,28 @@ class TaskRepository {
   Stream<Preference> watchPreferences() =>
       db.select(db.preferences).watchSingle();
   Future<void> savePreferences(PreferencesCompanion values) =>
-      db.update(db.preferences).write(values);
-  Future<void> saveSetup(PreferencesCompanion values, String firstTask) =>
       db.transaction(() async {
-        if (firstTask.trim().isNotEmpty) {
-          await create(TaskDraft(title: firstTask, date: clock.today));
+        await db.update(db.preferences).write(values);
+        if (values.quietStart.present || values.quietEnd.present) {
+          await _invalidate();
         }
-        await savePreferences(values);
       });
+  Future<void> saveSetup(
+    PreferencesCompanion values,
+    String firstTask, {
+    int? reminderMinute,
+  }) => db.transaction(() async {
+    if (firstTask.trim().isNotEmpty) {
+      await create(
+        TaskDraft(
+          title: firstTask,
+          date: clock.today,
+          reminderMinute: reminderMinute,
+        ),
+      );
+    }
+    await savePreferences(values);
+  });
   Future<List<String>> categoryNames() async =>
       (await db.select(db.categories).get()).map((r) => r.name).toList();
   Future<Occurrence> byId(String id) async {
@@ -88,15 +103,17 @@ class TaskRepository {
       );
   Future<void> _invalidate() async {
     for (final kind in ['widget.publish', 'notifications.reconcile']) {
-      await db.customStatement(
+      await db.customUpdate(
         'INSERT INTO effect_jobs (kind,requested_revision) VALUES (?,1) ON CONFLICT(kind) DO UPDATE SET requested_revision=requested_revision+1',
-        [kind],
+        variables: [Variable.withString(kind)],
+        updates: {db.effectJobs},
       );
     }
   }
 
   Future<String> create(TaskDraft draft) async {
     draft.validate();
+    _checkReminderTime(draft, draft.date);
     return db.transaction(() async {
       final taskId = newId();
       await db
@@ -116,15 +133,22 @@ class TaskRepository {
     });
   }
 
-  int? _due(LocalDate? date, int? minute) => date == null || minute == null
+  int? _due(LocalDate? date, TaskDraft draft) =>
+      date == null || draft.minute == null
       ? null
-      : wallTimeUtc(date, minute, clock.zone).millisecondsSinceEpoch;
+      : wallTimeUtc(
+          date,
+          draft.minute!,
+          draft.scheduleZone(clock.zone),
+        ).millisecondsSinceEpoch;
   Iterable<LocalDate?> _dates(TaskDraft draft, LocalDate? effective) sync* {
     if (draft.repeat == Repeat.none) {
       yield draft.date;
       return;
     }
-    final today = clock.today;
+    final today = LocalDate.fromFields(
+      tz.TZDateTime.from(clock.nowUtc, draft.scheduleZone(clock.zone)),
+    );
     final anchor = draft.date!;
     // A series starting beyond the horizon still has a visible first occurrence.
     final start = [today, anchor, ?effective]..sort();
@@ -150,28 +174,9 @@ class TaskRepository {
                 (r) => r.taskId.equals(taskId) & r.recurrenceKey.equals(key),
               ))
               .getSingleOrNull();
+      if (existing != null) continue;
       final date = day?.toString();
-      final due = _due(day, draft.minute);
-      if (existing != null) {
-        if (!existing.isException &&
-            existing.status == 'pending' &&
-            existing.firstStartedAt == null &&
-            day != null &&
-            day.compareTo(clock.today) >= 0 &&
-            existing.zoneId != clock.zone.name) {
-          await (db.update(
-            db.occurrences,
-          )..where((r) => r.id.equals(existing.id))).write(
-            OccurrencesCompanion(
-              zoneId: Value(clock.zone.name),
-              dueAt: Value(due),
-              updatedAt: Value(stamp),
-            ),
-          );
-          modified = true;
-        }
-        continue;
-      }
+      final due = _due(day, draft);
       final id = newId();
       await db
           .into(db.occurrences)
@@ -184,12 +189,17 @@ class TaskRepository {
               originalDueAt: Value(due),
               localDate: Value(date),
               dueAt: Value(due),
-              zoneId: Value(clock.zone.name),
+              zoneId: Value(draft.scheduleZone(clock.zone).name),
               snapshot: draft.encode(),
               createdAt: stamp,
               updatedAt: stamp,
             ),
           );
+      if (draft.reminderMinute != null) {
+        await db
+            .into(db.notificationJobs)
+            .insert(NotificationJobsCompanion.insert(occurrenceId: id));
+      }
       await _event(id, 'created');
       modified = true;
     }
@@ -201,6 +211,33 @@ class TaskRepository {
     for (final row in await (db.select(
       db.tasks,
     )..where((r) => r.archivedAt.isNull())).get()) {
+      // A move can put the occurrence outside its template's generation window.
+      final toRezone =
+          await (db.select(db.occurrences)..where(
+                (r) =>
+                    r.taskId.equals(row.id) &
+                    r.status.equals('pending') &
+                    r.firstStartedAt.isNull() &
+                    r.localDate.isBiggerOrEqualValue(clock.today.toString()) &
+                    (r.zoneId.isNull() |
+                        r.zoneId.equals(clock.zone.name).not()),
+              ))
+              .get();
+      for (final occurrence in toRezone) {
+        final day = LocalDate.parse(occurrence.localDate!);
+        final draft = TaskDraft.decode(occurrence.snapshot);
+        if (draft.fixedZoneId != null) continue;
+        await (db.update(
+          db.occurrences,
+        )..where((r) => r.id.equals(occurrence.id))).write(
+          OccurrencesCompanion(
+            zoneId: Value(clock.zone.name),
+            dueAt: Value(_due(day, draft)),
+            updatedAt: Value(stamp),
+          ),
+        );
+        changed = true;
+      }
       if (await _generate(
         row.id,
         TaskDraft.decode(row.draftJson),
@@ -242,6 +279,9 @@ class TaskRepository {
         completedAt: Value(next == TaskState.completed ? stamp : null),
       ),
     );
+    if (next == TaskState.completed || next == TaskState.skipped) {
+      await _clearSnooze(id);
+    }
     await _event(id, switch (next) {
       TaskState.pending => switch (expected) {
         TaskState.completed => 'reopened',
@@ -292,6 +332,11 @@ class TaskRepository {
       }
       final old = TaskDraft.decode(row.snapshot);
       final recurring = old.repeat != Repeat.none;
+      if (old.reminderMinute != draft.reminderMinute ||
+          row.localDate != draft.date?.toString() ||
+          old.fixedZoneId != draft.fixedZoneId) {
+        _checkReminderTime(draft, draft.date);
+      }
       if (recurring && !future) {
         await _rewrite(row, draft, draft.date, exception: true);
       } else {
@@ -346,12 +391,29 @@ class TaskRepository {
   }) async {
     final old = TaskDraft.decode(row.snapshot);
     final sameSteps = jsonEncode(old.steps) == jsonEncode(draft.steps);
+    if (old.reminderMinute != draft.reminderMinute ||
+        row.localDate != day?.toString() ||
+        old.fixedZoneId != draft.fixedZoneId) {
+      if (draft.reminderMinute == null) {
+        await (db.delete(
+          db.notificationJobs,
+        )..where((r) => r.occurrenceId.equals(row.id))).go();
+      } else {
+        await db
+            .into(db.notificationJobs)
+            .insert(
+              NotificationJobsCompanion.insert(occurrenceId: row.id),
+              mode: InsertMode.insertOrIgnore,
+            );
+        await _clearSnooze(row.id);
+      }
+    }
     await (db.update(db.occurrences)..where((r) => r.id.equals(row.id))).write(
       OccurrencesCompanion(
         snapshot: Value(draft.encode()),
         localDate: Value(day?.toString()),
-        dueAt: Value(_due(day, draft.minute)),
-        zoneId: Value(clock.zone.name),
+        dueAt: Value(_due(day, draft)),
+        zoneId: Value(draft.scheduleZone(clock.zone).name),
         completedSteps: sameSteps ? const Value.absent() : const Value('[]'),
         isException: Value(exception),
         updatedAt: Value(stamp),
@@ -382,17 +444,78 @@ class TaskRepository {
         'Reopen the task before moving it.',
       );
     }
-    final date = clock.today;
+    final draft = TaskDraft.decode(row.snapshot);
+    final zone = draft.scheduleZone(clock.zone);
+    var date = clock.today;
+    if (draft.fixedZoneId != null) {
+      // Choose the schedule-zone date whose due instant lands on today at home.
+      final instant = DateTime.fromMillisecondsSinceEpoch(
+        _due(date, draft)!,
+        isUtc: true,
+      );
+      final deviceDate = LocalDate.fromFields(
+        tz.TZDateTime.from(instant, clock.zone),
+      );
+      date = date.plusDays(date.value.difference(deviceDate.value).inDays);
+    }
     await (db.update(db.occurrences)..where((r) => r.id.equals(id))).write(
       OccurrencesCompanion(
         localDate: Value(date.toString()),
-        dueAt: Value(_due(date, TaskDraft.decode(row.snapshot).minute)),
-        zoneId: Value(clock.zone.name),
+        dueAt: Value(_due(date, draft)),
+        zoneId: Value(zone.name),
         updatedAt: Value(stamp),
         isException: const Value(true),
       ),
     );
+    await _clearSnooze(id);
     await _event(id, 'rescheduled');
+    await _invalidate();
+  });
+  void _checkReminderTime(TaskDraft draft, LocalDate? date) {
+    if (draft.reminderMinute == null ||
+        date == null ||
+        draft.repeat != Repeat.none) {
+      return;
+    }
+    if (!wallTimeUtc(
+      date,
+      draft.reminderMinute!,
+      draft.scheduleZone(clock.zone),
+    ).isAfter(clock.nowUtc)) {
+      throw const AppFailure(
+        FailureKind.validation,
+        'Choose a future reminder time.',
+      );
+    }
+  }
+
+  Future<void> _clearSnooze(String id) =>
+      (db.update(db.notificationJobs)..where((r) => r.occurrenceId.equals(id)))
+          .write(const NotificationJobsCompanion(snoozeAt: Value(null)));
+
+  Future<void> snoozeReminder(String id) => db.transaction(() async {
+    final row = await byId(id);
+    final task = await (db.select(
+      db.tasks,
+    )..where((r) => r.id.equals(row.taskId))).getSingle();
+    if (task.archivedAt != null ||
+        !['inProgress', 'pending'].contains(row.status) ||
+        TaskDraft.decode(row.snapshot).reminderMinute == null) {
+      throw const AppFailure(
+        FailureKind.conflict,
+        'This reminder is no longer available.',
+      );
+    }
+    await (db.update(
+      db.notificationJobs,
+    )..where((r) => r.occurrenceId.equals(id))).write(
+      NotificationJobsCompanion(
+        snoozeAt: Value(
+          clock.nowUtc.add(const Duration(minutes: 10)).millisecondsSinceEpoch,
+        ),
+      ),
+    );
+    await _event(id, 'snoozed');
     await _invalidate();
   });
   Future<void> reset() => db.transaction(() async {

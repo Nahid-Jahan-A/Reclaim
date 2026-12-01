@@ -30,7 +30,13 @@ The workspace also contains a separate, untracked `RECLAIM_KMP_IMPLEMENTATION_PL
 
 ## Continue from here
 
-Start with the remaining M1 scheduling cases. Add a test for a moved, timed recurring occurrence when the device changes timezone. Preserve its original recurrence identity and historical UTC timestamps while recomputing its future floating due time. Finish fixed-zone support and check narrow layouts at 200% text scale. Then advance to M2 notifications and live widgets using the existing transactional effect revisions. Focus timers, routines, behavioral tools and screen-time features remain later milestones.
+On 1 December, the moved-occurrence timezone case passed in the repository tests. A future floating task now keeps its edited wall time after travel, even when its original recurrence date has passed. Its recurrence key, original due instant and event history are preserved. All 12 local tests passed. The OnePlus was unavailable for this change.
+
+Fixed-zone scheduling and the live Android Today widget were also implemented on 1 December. The current checkout and installed OnePlus debug app include both. The widget shows up to five real tasks and daily progress. On the existing OnePlus launcher widget, two task rows, completion refresh, the add action, and opening a task after process exit were verified. Both temporary tasks were removed. All 14 local tests passed.
+
+Task reminders are now implemented in the checkout. Quick Add, the editor and the optional onboarding task accept a reminder time. The app schedules local notifications, reconciles edits and cancellations, respects quiet hours and offers a ten-minute snooze. Android now compiles with SDK 37. The OnePlus was disconnected during this change, so the priority device check is to update its existing install, create a reminder, background the app, and verify delivery and tap-to-open. The iOS notification build and delivery still need macOS/Xcode and a device.
+
+After the reminder device check, continue with narrow layouts at 200% text scale and widget settings. The iOS WidgetKit target still needs macOS and Xcode. Focus timers, routines, behavioral tools and screen-time features remain later milestones. The original transfer bundle predates these changes.
 
 Suggested first message in the restored project:
 

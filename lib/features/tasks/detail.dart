@@ -35,6 +35,9 @@ class OccurrenceScreen extends ConsumerWidget {
             return const SizedBox.shrink();
           }
           final d = row.draft;
+          final snoozed = d.reminderMinute == null
+              ? null
+              : ref.watch(snoozeProvider(row.id)).value;
           final archived =
               ref.watch(archivedProvider).value?.contains(row.taskId) ?? false;
           final repo = ref.read(repositoryProvider);
@@ -61,8 +64,36 @@ class OccurrenceScreen extends ConsumerWidget {
                       hour: d.minute! ~/ 60,
                       minute: d.minute! % 60,
                     ).format(context),
+                  if (d.fixedZoneId != null) d.fixedZoneId!,
                 ].join(' · '),
               ),
+              if (d.reminderMinute case final minute?)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: Text(
+                    'Reminder at ${TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context)}',
+                  ),
+                  subtitle: snoozed == null
+                      ? null
+                      : Text(
+                          'Snoozed until ${DateFormat.MMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(snoozed))}',
+                        ),
+                  trailing: !archived && row.open
+                      ? TextButton(
+                          child: const Text('Snooze 10 min'),
+                          onPressed: () => perform(context, () async {
+                            await repo.snoozeReminder(row.id);
+                            if (context.mounted) {
+                              message(
+                                context,
+                                'Reminder moved to 10 minutes from now.',
+                              );
+                            }
+                          }),
+                        )
+                      : null,
+                ),
               if (d.description.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16),
@@ -94,7 +125,10 @@ class OccurrenceScreen extends ConsumerWidget {
                 ),
               if (row.open) ...[
                 if (row.localDate != null &&
-                    row.localDate!.compareTo(repo.clock.today.toString()) < 0)
+                    row
+                            .calendarDate(repo.clock.zone)!
+                            .compareTo(repo.clock.today.toString()) <
+                        0)
                   TextButton(
                     onPressed: () =>
                         perform(context, () => repo.moveToToday(id)),

@@ -8,6 +8,7 @@ import '../../app/providers.dart';
 import '../../core/database/database.dart';
 import '../../l10n/strings.dart';
 import 'plan.dart';
+import '../reminders/reminder_field.dart';
 import 'task.dart';
 
 class TaskBoard extends ConsumerStatefulWidget {
@@ -44,6 +45,7 @@ class _TaskBoardState extends ConsumerState<TaskBoard> {
             day.toString(),
             clock.nowUtc.millisecondsSinceEpoch,
             recovery: mode == 'recovery',
+            deviceZone: clock.zone,
           );
           final filtered =
               rows.where((r) {
@@ -53,17 +55,19 @@ class _TaskBoardState extends ConsumerState<TaskBoard> {
                   return false;
                 }
                 return switch (filter) {
-                  'Today' => r.localDate == day.toString(),
+                  'Today' => r.calendarDate(clock.zone) == day.toString(),
                   'Upcoming' =>
                     r.localDate != null &&
-                        r.localDate!.compareTo(day.toString()) > 0,
+                        r.calendarDate(clock.zone)!.compareTo(day.toString()) >
+                            0,
                   'Overdue' => plan.overdue.any((o) => o.id == r.id),
                   'Completed' => r.status == 'completed',
                   _ => true,
                 };
               }).toList()..sort(
-                (a, b) =>
-                    (a.localDate ?? '9999').compareTo(b.localDate ?? '9999'),
+                (a, b) => (a.calendarDate(clock.zone) ?? '9999').compareTo(
+                  b.calendarDate(clock.zone) ?? '9999',
+                ),
               );
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
@@ -221,6 +225,7 @@ class TaskTile extends ConsumerWidget {
           if (showDate) row.localDate ?? 'Anytime',
           if (time != null)
             TimeOfDay(hour: time ~/ 60, minute: time % 60).format(context),
+          if (draft.fixedZoneId != null) draft.fixedZoneId!,
           draft.category,
           '${draft.estimate} min',
           if (!row.open) row.status,
@@ -268,13 +273,23 @@ Future<void> changeStatus(
 }
 
 Future<void> quickAdd(BuildContext context, WidgetRef ref) async {
-  final full = await showModalBottomSheet<String>(
+  final full = await showModalBottomSheet<({String title, int? reminder})>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => const _QuickAdd(),
   );
-  if (full != null && context.mounted) context.push('/tasks/new', extra: full);
+  if (full != null && context.mounted) {
+    context.push(
+      Uri(
+        path: '/tasks/new',
+        queryParameters: {
+          if (full.reminder != null) 'reminder': full.reminder.toString(),
+        },
+      ).toString(),
+      extra: full.title,
+    );
+  }
 }
 
 class _QuickAdd extends ConsumerStatefulWidget {
@@ -285,6 +300,7 @@ class _QuickAdd extends ConsumerStatefulWidget {
 
 class _QuickAddState extends ConsumerState<_QuickAdd> {
   String title = '';
+  int? reminderMinute;
   String? error;
   bool saving = false;
   Future<void> save() async {
@@ -292,7 +308,13 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
     setState(() => saving = true);
     try {
       final repo = ref.read(repositoryProvider);
-      await repo.create(TaskDraft(title: title, date: repo.clock.today));
+      await repo.create(
+        TaskDraft(
+          title: title,
+          date: repo.clock.today,
+          reminderMinute: reminderMinute,
+        ),
+      );
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => error = failureText(e));
@@ -327,12 +349,21 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
             errorText: error,
           ),
         ),
+        ReminderField(
+          minute: reminderMinute,
+          onChanged: (v) => setState(() => reminderMinute = v),
+        ),
         FilledButton(
           onPressed: saving ? null : save,
           child: const Text('Save task'),
         ),
         TextButton(
-          onPressed: saving ? null : () => Navigator.pop(context, title),
+          onPressed: saving
+              ? null
+              : () => Navigator.pop(context, (
+                  title: title,
+                  reminder: reminderMinute,
+                )),
           child: const Text('Open detailed editor'),
         ),
       ],

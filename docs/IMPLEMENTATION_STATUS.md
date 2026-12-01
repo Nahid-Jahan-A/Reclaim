@@ -22,8 +22,9 @@ M0 evidence: clean shell analysis, passing navigation and calendar tests, arm64 
 - [x] Today recommendations, recovery preference, collapsed overdue group, daily progress and neutral empty state.
 - [x] Transactional notification/widget revision intents. Dispatch and retry belong to M2.
 - [x] Local data reset, Android backup disabled, iOS private storage directory with backup exclusion configured. iOS behavior needs a signed device check.
-- [ ] Finish fixed-zone scheduling, broader timezone-change coverage for modified exceptions, accessibility/golden coverage, and localization of remaining English copy.
-- [ ] Reminder rules and snooze UI await M2 scheduling. Focus preferences and timed sessions await M3.
+- [x] Timed tasks can follow the device or use a searchable IANA timezone. Repository coverage includes recurring fixed-zone tasks across DST, device-local Today membership across midnight and moved floating occurrences after travel.
+- [ ] Accessibility/golden coverage and localization of remaining English copy.
+- [x] Optional task reminder time and a ten-minute snooze. Focus preferences and timed sessions await M3.
 
 ### Verification on 30 November 2026
 
@@ -34,6 +35,18 @@ M0 evidence: clean shell analysis, passing navigation and calendar tests, arm64 
 - CI jobs are configured. Hosted CI, iOS and the API 26 baseline have not been run here.
 - After integration testing, the regular application package was absent on the OnePlus. Reinstalled the normal APK and reverified its package path, version and cold launch. Pre-test phone data retention was not verified. Future device checks should use the OnePlus. The emulator has been closed.
 
+### Live Android Today widget · 1 December 2026
+
+The Android Glance widget uses a native method channel to store a revisioned, device-private projection of today's tasks. It adapts to launcher size and appearance, lists up to five tasks with open tasks first, and shows progress, scheduled times or estimates. Private titles are redacted before the snapshot leaves Flutter. Tapping a row opens the occurrence, the header opens Today, and the plus button opens the editor.
+
+On the physical OnePlus 8T, the installed widget displayed two temporary tasks, including a completed row, and showed 1 of 2 done. The row opened its task with the app running and after process exit. The add button opened the editor. Removing both temporary tasks restored the empty state. All 14 local tests passed, Flutter analysis was clean, and the debug APK built and installed. Midnight rollover, reboot, and dark appearance have not been verified on the phone.
+
+### Local task reminders · 1 December 2026
+
+Quick Add, the optional first task and the detailed editor accept a separate reminder time. Drift schema v2 allocates a persistent notification ID for each occurrence with a reminder and stores snoozes. The existing notification revision triggers a comparison with platform requests after task changes. App startup and resume refresh the queue. The nearest 60 iOS or 120 Android reminders are queued from materialized tasks. Recurring series extend when Reclaim opens. Private tasks use a generic title, and quiet-hour reminders are silent.
+
+Notification settings show permission status, a test button and optional Android exact-alarm access. Android uses inexact alarms when precise scheduling is unavailable. Automated coverage includes the v1 migration, Quick Add, fixed and floating reminders through a DST transition, alarm replacement, snooze, cancellation, queue caps and permission fallback. Physical delivery and tap-to-open are pending. ADB did not list the OnePlus during implementation. iOS compilation and delivery require macOS/Xcode and a device.
+
 ### Next milestone
 
-Close the remaining M1 coverage gaps before M2 notification scheduling and live home-screen widget snapshots. Focus and Insights tabs identify their upcoming functionality. The current Android widget is a static launcher entry. iOS still requires the WidgetKit target, shared App Group and signed testing on macOS.
+Verify reminder delivery and tap-to-open on the OnePlus, check narrow layouts at 200% text scale, and add widget privacy and setup controls. Focus and Insights tabs identify their upcoming functionality. iOS still requires the WidgetKit target, shared App Group and signed testing on macOS.
