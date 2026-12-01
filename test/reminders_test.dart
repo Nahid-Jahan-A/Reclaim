@@ -18,6 +18,7 @@ class _Notifications extends Fake implements FlutterLocalNotificationsPlugin {
   final pending = <int, PendingNotificationRequest>{};
   final active = <int, ActiveNotification>{};
   final schedules = <AndroidScheduleMode>[];
+  NotificationDetails? lastDetails;
   bool denyExact = false;
   @override
   Future<List<PendingNotificationRequest>>
@@ -47,6 +48,7 @@ class _Notifications extends Fake implements FlutterLocalNotificationsPlugin {
       throw PlatformException(code: 'exact_alarms_not_permitted');
     }
     schedules.add(androidScheduleMode);
+    lastDetails = notificationDetails;
     pending[id] = PendingNotificationRequest(id, title, body, payload);
   }
 }
@@ -133,6 +135,74 @@ void main() {
     await repo.deleteIncludingHistory(taskId);
     await sync();
     expect(os.pending, isEmpty);
+  });
+
+  test('existing alarms gain actions and old notification body taps still open details', () async {
+    await repo.create(
+      TaskDraft(title: 'Walk', date: repo.clock.today, reminderMinute: 15 * 60),
+    );
+    final job = (await repo.reminders()).single;
+    final oldPayload = job.payload(true).replaceFirst('v2', 'v1');
+    os.pending[job.id] = PendingNotificationRequest(
+      job.id,
+      job.title,
+      '',
+      oldPayload,
+    );
+    await sync();
+    expect(os.schedules, hasLength(1));
+    expect(os.lastDetails!.android!.actions!.map((a) => a.id), [
+      'start',
+      'snooze',
+      'complete',
+    ]);
+    expect(os.lastDetails!.iOS!.categoryIdentifier, 'task_actions');
+    expect(reminderDetails(false).android!.actions, isNull);
+    expect(
+      parseReminderTap(oldPayload, job.id, null)?.occurrenceId,
+      job.occurrenceId,
+    );
+    expect(parseReminderTap(oldPayload, job.id, 'complete'), isNull);
+    expect(parseReminderTap(job.payload(true), job.id, 'delete'), isNull);
+    expect(
+      parseReminderTap('reminder/v2/../bad/1/1', job.id, 'snooze'),
+      isNull,
+    );
+  });
+
+  test('notification actions target the current alarm and repeated callbacks are idempotent', () async {
+    final taskId = await repo.create(
+      TaskDraft(title: 'Walk', date: repo.clock.today, reminderMinute: 15 * 60),
+    );
+    final job = (await repo.reminders()).single;
+    ReminderTap tap(TaskReminder source, String action) =>
+        parseReminderTap(source.payload(true), source.id, action)!;
+    expect(await repo.applyReminderAction(tap(job, 'start')), isTrue);
+    expect((await repo.byId(job.occurrenceId)).status, 'inProgress');
+    await expectLater(
+      repo.applyReminderAction(tap(job, 'snooze'), minutes: 2),
+      throwsA(isA<AppFailure>()),
+    );
+    expect(
+      await repo.applyReminderAction(tap(job, 'snooze'), minutes: 5),
+      isTrue,
+    );
+    now = now.add(const Duration(minutes: 1));
+    expect(
+      await repo.applyReminderAction(tap(job, 'snooze'), minutes: 5),
+      isTrue,
+    );
+    final snoozed = (await repo.reminders()).single;
+    expect(snoozed.at, now.add(const Duration(minutes: 4)));
+    expect(await repo.applyReminderAction(tap(job, 'complete')), isFalse);
+    expect(await repo.applyReminderAction(tap(snoozed, 'complete')), isTrue);
+    expect(await repo.applyReminderAction(tap(snoozed, 'complete')), isTrue);
+    expect((await repo.byId(job.occurrenceId)).status, 'completed');
+    final events = await repo.history(job.occurrenceId).first;
+    expect(events.where((e) => e.kind == 'completed'), hasLength(1));
+    expect(events.where((e) => e.kind == 'snoozed'), hasLength(1));
+    await repo.deleteIncludingHistory(taskId);
+    expect(await repo.applyReminderAction(tap(snoozed, 'complete')), isFalse);
   });
 
   test('nearest alarms get slots, revocation cancels, precision falls back, and elapsed alerts never replay', () async {

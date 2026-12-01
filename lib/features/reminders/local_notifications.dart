@@ -11,7 +11,7 @@ typedef ReminderStatus = ({bool enabled, bool exact, int scheduled});
 
 class LocalReminders {
   LocalReminders(this.onTap);
-  final void Function(String) onTap;
+  final void Function(ReminderTap) onTap;
   final plugin = FlutterLocalNotificationsPlugin();
   Future<void>? _initializing;
   Future<void> _lastSync = Future.value();
@@ -32,12 +32,25 @@ class LocalReminders {
       });
   Future<void> _initialize() async {
     await plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('ic_reminder'),
+      settings: InitializationSettings(
+        android: const AndroidInitializationSettings('ic_reminder'),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestSoundPermission: false,
           requestBadgePermission: false,
+          notificationCategories: [
+            DarwinNotificationCategory(
+              'task_actions',
+              actions: [
+                for (final action in ReminderAction.values)
+                  DarwinNotificationAction.plain(
+                    action.name,
+                    action.label,
+                    options: {DarwinNotificationActionOption.foreground},
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
       onDidReceiveNotificationResponse: _response,
@@ -50,13 +63,12 @@ class LocalReminders {
   }
 
   void _response(NotificationResponse response) {
-    final parts = response.payload?.split('/');
-    if (parts?.length == 6 &&
-        parts![0] == 'reminder' &&
-        parts[1] == 'v1' &&
-        RegExp(r'^[A-Za-z0-9-]{1,80}$').hasMatch(parts[2])) {
-      onTap(parts[2]);
-    }
+    final tap = parseReminderTap(
+      response.payload,
+      response.id,
+      response.actionId,
+    );
+    if (tap != null) onTap(tap);
   }
 
   Future<bool> enabled() async => Platform.isAndroid
@@ -100,23 +112,35 @@ class LocalReminders {
   }
 }
 
-NotificationDetails reminderDetails(bool quiet) => NotificationDetails(
-  android: AndroidNotificationDetails(
-    quiet ? 'tasks_quiet' : 'tasks',
-    quiet ? 'Quiet task reminders' : 'Task reminders',
-    importance: quiet ? Importance.low : Importance.high,
-    priority: quiet ? Priority.low : Priority.high,
-    enableVibration: !quiet,
-    playSound: !quiet,
-    silent: quiet,
-  ),
-  iOS: DarwinNotificationDetails(
-    presentSound: !quiet,
-    interruptionLevel: quiet
-        ? InterruptionLevel.passive
-        : InterruptionLevel.active,
-  ),
-);
+NotificationDetails reminderDetails(bool quiet, {bool actionable = false}) =>
+    NotificationDetails(
+      android: AndroidNotificationDetails(
+        quiet ? 'tasks_quiet' : 'tasks',
+        quiet ? 'Quiet task reminders' : 'Task reminders',
+        importance: quiet ? Importance.low : Importance.high,
+        priority: quiet ? Priority.low : Priority.high,
+        enableVibration: !quiet,
+        playSound: !quiet,
+        silent: quiet,
+        actions: actionable
+            ? [
+                for (final action in ReminderAction.values)
+                  AndroidNotificationAction(
+                    action.name,
+                    action.label,
+                    showsUserInterface: true,
+                  ),
+              ]
+            : null,
+      ),
+      iOS: DarwinNotificationDetails(
+        categoryIdentifier: actionable ? 'task_actions' : null,
+        presentSound: !quiet,
+        interruptionLevel: quiet
+            ? InterruptionLevel.passive
+            : InterruptionLevel.active,
+      ),
+    );
 
 Future<int> reconcileNotifications(
   FlutterLocalNotificationsPlugin plugin,
@@ -139,8 +163,8 @@ Future<int> reconcileNotifications(
       job.id: job,
   };
   for (final p in pending.values) {
-    if (p.payload?.startsWith('reminder/v1/') != true ||
-        desired.containsKey(p.id)) {
+    final prior = parseReminderTap(p.payload, p.id, null);
+    if (prior == null || desired.containsKey(p.id)) {
       continue;
     }
     final job = eligible[p.id];
@@ -149,7 +173,8 @@ Future<int> reconcileNotifications(
         !job.at.isAfter(now) &&
         now.difference(job.at) < const Duration(hours: 1) &&
         p.title == job.title &&
-        p.payload == job.payload(exact)) {
+        prior.occurrenceId == job.occurrenceId &&
+        prior.at == job.at.millisecondsSinceEpoch) {
       continue;
     }
     await plugin.cancel(id: p.id);
@@ -160,7 +185,7 @@ Future<int> reconcileNotifications(
         active.channelId == 'tasks' || active.channelId == 'tasks_quiet';
     if (id == null ||
         id <= 0 ||
-        (!taskChannel && active.payload?.startsWith('reminder/v1/') != true)) {
+        (!taskChannel && parseReminderTap(active.payload, id, null) == null)) {
       continue;
     }
     final job = eligible[id];
@@ -178,7 +203,7 @@ Future<int> reconcileNotifications(
       body: 'Tap to open your task.',
       payload: job.payload(precise),
       scheduledDate: tz.TZDateTime.from(job.at, tz.UTC),
-      notificationDetails: reminderDetails(job.quiet),
+      notificationDetails: reminderDetails(job.quiet, actionable: true),
       androidScheduleMode: precise
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle,

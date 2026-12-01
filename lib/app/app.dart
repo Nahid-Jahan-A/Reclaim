@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../features/settings/preferences.dart';
 import '../features/reminders/local_notifications.dart';
+import '../features/reminders/reminders.dart';
+import '../features/reminders/action_screen.dart';
 import '../features/tasks/board.dart';
 import '../features/tasks/detail.dart';
 import '../features/tasks/editor.dart';
@@ -104,6 +106,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/occurrences/:id',
         builder: (_, s) => OccurrenceScreen(s.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: 'reminder',
+            builder: (_, s) {
+              final tap = s.extra;
+              if (tap is ReminderTap &&
+                  tap.action != null &&
+                  tap.occurrenceId == s.pathParameters['id']) {
+                return ReminderActionScreen(tap, key: ValueKey(tap));
+              }
+              return OccurrenceScreen(s.pathParameters['id']!);
+            },
+          ),
+        ],
       ),
       GoRoute(
         path: '/settings/planning',
@@ -243,12 +259,18 @@ class _ReclaimState extends ConsumerState<ReclaimApp>
     }
     if (LocalReminders.supported) {
       ref.watch(reminderStatusProvider);
-      final id = ref.watch(reminderLinkProvider);
-      if (id != null && prefs!.requireValue.onboardingDone) {
+      final tap = ref.watch(reminderLinkProvider);
+      if (tap != null && prefs!.requireValue.onboardingDone) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || ref.read(reminderLinkProvider) != id) return;
+          if (!mounted || ref.read(reminderLinkProvider) != tap) return;
           ref.read(reminderLinkProvider.notifier).set(null);
-          ref.read(routerProvider).go('/occurrences/$id');
+          final path = '/occurrences/${tap.occurrenceId}';
+          ref
+              .read(routerProvider)
+              .go(
+                tap.action == null ? path : '$path/reminder',
+                extra: tap.action == null ? null : tap,
+              );
         });
       }
     }

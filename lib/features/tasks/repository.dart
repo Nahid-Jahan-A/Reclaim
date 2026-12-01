@@ -493,7 +493,17 @@ class TaskRepository {
       (db.update(db.notificationJobs)..where((r) => r.occurrenceId.equals(id)))
           .write(const NotificationJobsCompanion(snoozeAt: Value(null)));
 
-  Future<void> snoozeReminder(String id) => db.transaction(() async {
+  Future<void> snoozeReminder(
+    String id, {
+    int minutes = 10,
+    String? commandId,
+  }) => db.transaction(() async {
+    if (!reminderSnoozeMinutes.contains(minutes)) {
+      throw const AppFailure(
+        FailureKind.validation,
+        'Choose an available snooze duration.',
+      );
+    }
     final row = await byId(id);
     final task = await (db.select(
       db.tasks,
@@ -511,11 +521,11 @@ class TaskRepository {
     )..where((r) => r.occurrenceId.equals(id))).write(
       NotificationJobsCompanion(
         snoozeAt: Value(
-          clock.nowUtc.add(const Duration(minutes: 10)).millisecondsSinceEpoch,
+          clock.nowUtc.add(Duration(minutes: minutes)).millisecondsSinceEpoch,
         ),
       ),
     );
-    await _event(id, 'snoozed');
+    await _event(id, 'snoozed', commandId: commandId);
     await _invalidate();
   });
   Future<void> reset() => db.transaction(() async {

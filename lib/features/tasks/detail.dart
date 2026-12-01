@@ -80,14 +80,25 @@ class OccurrenceScreen extends ConsumerWidget {
                           'Snoozed until ${DateFormat.MMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(snoozed))}',
                         ),
                   trailing: !archived && row.open
-                      ? TextButton(
-                          child: const Text('Snooze 10 min'),
-                          onPressed: () => perform(context, () async {
-                            await repo.snoozeReminder(row.id);
+                      ? PopupMenuButton<int>(
+                          tooltip: 'Snooze reminder',
+                          child: const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Text('Snooze'),
+                          ),
+                          itemBuilder: (_) => [
+                            for (final minutes in reminderSnoozeMinutes)
+                              PopupMenuItem(
+                                value: minutes,
+                                child: Text('$minutes min'),
+                              ),
+                          ],
+                          onSelected: (minutes) => perform(context, () async {
+                            await repo.snoozeReminder(row.id, minutes: minutes);
                             if (context.mounted) {
                               message(
                                 context,
-                                'Reminder moved to 10 minutes from now.',
+                                'Reminder moved to $minutes minutes from now.',
                               );
                             }
                           }),

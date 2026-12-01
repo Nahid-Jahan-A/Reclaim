@@ -34,14 +34,14 @@ final repositoryProvider = Provider(
   (ref) => ref.watch(readyProvider).requireValue,
 );
 const todayWidgetChannel = MethodChannel('reclaim/today_widget');
-final reminderLinkProvider = NotifierProvider<ReminderLink, String?>(
+final reminderLinkProvider = NotifierProvider<ReminderLink, ReminderTap?>(
   ReminderLink.new,
 );
 
-class ReminderLink extends Notifier<String?> {
+class ReminderLink extends Notifier<ReminderTap?> {
   @override
-  String? build() => null;
-  void set(String? id) => state = id;
+  ReminderTap? build() => null;
+  void set(ReminderTap? tap) => state = tap;
 }
 
 final localRemindersProvider = Provider(

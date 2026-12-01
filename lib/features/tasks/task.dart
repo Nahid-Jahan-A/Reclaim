@@ -12,6 +12,8 @@ enum Priority { low, normal, high }
 
 enum TaskState { pending, inProgress, completed, skipped }
 
+const reminderSnoozeMinutes = [5, 10, 15, 30, 60];
+
 final class TaskDraft {
   const TaskDraft({
     required this.title,
